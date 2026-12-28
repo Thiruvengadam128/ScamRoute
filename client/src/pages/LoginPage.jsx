@@ -1,21 +1,20 @@
 import { ArrowLeft, ArrowRight, LockKeyhole } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Brand from '../components/Brand.jsx'
 import Notice from '../components/Notice.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { login } from '../services/authService.js'
 
 export default function LoginPage() {
+  const navigate = useNavigate()
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
   const [pending, setPending] = useState(false)
   usePageTitle('Log in')
 
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
-    setSuccess('')
     setPending(true)
     const form = new FormData(event.currentTarget)
     try {
@@ -23,7 +22,7 @@ export default function LoginPage() {
         email: form.get('email'),
         password: form.get('password'),
       })
-      setSuccess('You are signed in. Your access token stays in memory on this device.')
+      navigate('/dashboard', { replace: true })
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -59,13 +58,7 @@ export default function LoginPage() {
           />
           <div className="label-row">
             <label className="field-label" htmlFor="login-password">Password</label>
-            <button
-              className="text-button"
-              onClick={() => setError('Password recovery will be available with the account service.')}
-              type="button"
-            >
-              Forgot password?
-            </button>
+            <span className="small-muted">Password reset is not available.</span>
           </div>
           <input
             autoComplete="current-password"
@@ -78,7 +71,6 @@ export default function LoginPage() {
             type="password"
           />
           {error && <p className="form-error" role="alert">{error}</p>}
-          {success && <p className="form-success" role="status">{success}</p>}
           <button className="button button-primary button-full" disabled={pending} type="submit">
             {pending ? 'Checking…' : 'Log in'} <ArrowRight size={17} />
           </button>

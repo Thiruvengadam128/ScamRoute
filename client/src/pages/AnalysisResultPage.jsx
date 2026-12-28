@@ -1,47 +1,26 @@
 import {
   ArrowLeft,
   ArrowRight,
-  BadgeAlert,
   Check,
   CircleHelp,
   ExternalLink,
   FileText,
   ShieldAlert,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
+import CreateIncidentCard from '../components/CreateIncidentCard.jsx'
 import Notice from '../components/Notice.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
-
-const exampleResult = {
-  category: 'Bank / KYC impersonation',
-  riskLevel: 'high_concern',
-  summary:
-    'This fictional example uses urgent account language and asks the recipient to verify details through a message link.',
-  indicators: [
-    {
-      code: 'URGENCY',
-      label: 'Creates time pressure',
-      reason: 'The message says action is needed immediately, which can discourage careful verification.',
-    },
-    {
-      code: 'CREDENTIAL_LINK',
-      label: 'Asks the recipient to use a link',
-      reason: 'The sender and destination have not been independently verified.',
-    },
-  ],
-  uncertainty: [
-    'This is a fictional interface example; no user message was analyzed.',
-    'The sender identity and live website have not been verified.',
-  ],
-}
+import { getSavedAnalysis } from '../services/analysisService.js'
 
 function riskLabel(riskLevel) {
   return {
-    low: 'Low',
-    medium: 'Medium',
-    high: 'High',
-    critical: 'Critical',
+    low: 'Low risk',
+    medium: 'Medium risk',
+    high: 'High risk',
+    critical: 'Critical risk',
     high_concern: 'High concern',
     no_strong_warning_signs: 'No strong warning signs found',
     needs_verification: 'Needs verification',
@@ -62,7 +41,7 @@ function assessmentLabel(assessment) {
   return {
     inconclusive: 'Inconclusive',
     suspicious: 'Suspicious — verify independently',
-    high_risk: 'High risk — take extra care',
+    high_risk: 'Take extra care',
   }[assessment]
 }
 
@@ -123,32 +102,81 @@ function providerStatusLabel(status) {
 export default function AnalysisResultPage() {
   const { id } = useParams()
   const location = useLocation()
-  const result = location.state?.result ?? exampleResult
-  const isDemo = location.state?.isDemo !== false
+  const navigationResult = location.state?.result
+  const [savedRecord, setSavedRecord] = useState(null)
   usePageTitle('Analysis details')
+
+  useEffect(() => {
+    let active = true
+    if (navigationResult || id === 'latest') {
+      return () => {
+        active = false
+      }
+    }
+
+    getSavedAnalysis(id)
+      .then(({ analysis }) => {
+        if (!active) return
+        setSavedRecord({
+          id,
+          result: {
+            ...analysis,
+            analysisType: analysis.inputType,
+            analysisId: analysis.id,
+          },
+        })
+      })
+      .catch((requestError) => {
+        if (active) setSavedRecord({ id, error: requestError.message })
+      })
+    return () => {
+      active = false
+    }
+  }, [id, navigationResult])
+
+  const currentRecord = savedRecord?.id === id ? savedRecord : null
+  const result = navigationResult ?? currentRecord?.result ?? null
+  const isPersisted = Boolean(currentRecord?.result && !navigationResult)
+  const loading = !navigationResult && id !== 'latest' && !currentRecord
+  const loadError =
+    id === 'latest'
+      ? 'This unsaved result is no longer available. Submit the analysis again to view it.'
+      : currentRecord?.error
+
+  if (!result) {
+    return (
+      <>
+        <PageHeader eyebrow="SAVED ANALYSIS" title="Analysis details" />
+        {loading
+          ? <p aria-live="polite" role="status">Loading analysis…</p>
+          : (
+            <Notice kind="warning" title="Analysis unavailable">
+              {loadError || 'No result is available at this address.'} <Link to="/login">Sign in</Link> or <Link to="/analyze">run a new analysis</Link>.
+            </Notice>
+          )}
+      </>
+    )
+  }
 
   return (
     <>
       <Link className="back-link" to="/analyze"><ArrowLeft size={16} /> Back to analysis</Link>
       <PageHeader
         description="Review the evidence and limits before deciding what to do."
-        eyebrow={isDemo ? 'FICTIONAL EXAMPLE' : 'ANALYSIS RESPONSE'}
+        eyebrow="ANALYSIS RESPONSE"
         title="Analysis details"
       />
-      {isDemo && (
-        <Notice kind="warning" title="Preview example — not an analysis result">
-          This page shows an illustrative scenario only. No real message was
-          submitted, analyzed or saved.
+      <Notice kind="warning" title="Rules-based check — not a verdict">
+        {result.analysisType === 'url'
+          ? 'The score reflects URL characteristics, not the probability that a website is malicious. A low or inconclusive result does not prove that the site is safe.'
+          : 'The score reflects matched wording patterns, not a probability that a message is fraudulent. A low or inconclusive result does not prove that a message is genuine or safe.'}
+      </Notice>
+      {isPersisted && (
+        <Notice kind="warning" title="Saved rule analysis">
+          Only the redacted analysis fields are stored. AI interpretation and retrieved guidance are not retained; run a new analysis to review those results.
         </Notice>
       )}
-      {!isDemo && (
-        <Notice kind="warning" title="Rules-based check — not a verdict">
-          {result.analysisType === 'url'
-            ? 'The score reflects URL characteristics, not the probability that a website is malicious. A low or inconclusive result does not prove that the site is safe.'
-            : 'The score reflects matched wording patterns, not a probability that a message is fraudulent. A low or inconclusive result does not prove that a message is genuine or safe.'}
-        </Notice>
-      )}
-      {!isDemo && result.analysisType === 'url' && (
+      {result.analysisType === 'url' && (
         <Notice kind="warning" title="URL text check — the website was not opened">
           Do not visit suspicious links to test them. This result cannot verify
           the live page or guarantee that the domain is safe.
@@ -159,14 +187,20 @@ export default function AnalysisResultPage() {
           <ShieldAlert aria-hidden="true" size={25} />
         </div>
         <div className="result-summary-copy">
-          <span className={`risk-pill ${riskClass(result.riskLevel)}`}>
-            <span />{riskLabel(result.riskLevel)}
-          </span>
-          {!isDemo && result.assessment && (
-            <span className={`assessment-label assessment-${result.assessment}`}>
-              {assessmentLabel(result.assessment)}
+          <div
+            aria-label="Risk classification"
+            className="result-status"
+            role="group"
+          >
+            <span className={`risk-pill ${riskClass(result.riskLevel)}`}>
+              <span />{riskLabel(result.riskLevel)}
             </span>
-          )}
+            {result.assessment && (
+              <span className={`assessment-label assessment-${result.assessment}`}>
+                {assessmentLabel(result.assessment)}
+              </span>
+            )}
+          </div>
           <h2>{result.category ?? 'Category not available'}</h2>
           {result.categories?.length > 1 && (
             <div className="category-chips" aria-label="Detected categories">
@@ -176,7 +210,7 @@ export default function AnalysisResultPage() {
             </div>
           )}
           <p>{result.summary ?? 'No summary was returned by the analysis service.'}</p>
-          {!isDemo && Number.isInteger(result.riskScore) && (
+          {Number.isInteger(result.riskScore) && (
             <div className="risk-score">
               <div className="risk-score-label">
                 <span>
@@ -199,13 +233,13 @@ export default function AnalysisResultPage() {
           )}
         </div>
         <span className="result-id">
-          {result.analysisId ? `Saved analysis · ${result.analysisId}` : isDemo ? 'Fictional example' : 'Not saved'}
+          {result.analysisId ? `Saved analysis · ${result.analysisId}` : 'Not saved'}
         </span>
       </section>
 
       <div className="result-columns">
         <div className="result-main-column">
-          {!isDemo && result.analysisType === 'url' && (
+          {result.analysisType === 'url' && (
             <section aria-labelledby="url-result-title" className="panel result-panel">
               <div className="panel-heading">
                 <div>
@@ -257,7 +291,7 @@ export default function AnalysisResultPage() {
               </div>
             </section>
           )}
-          {!isDemo && (
+          {!isPersisted && (
             <section
               aria-labelledby="ai-interpretation-title"
               className="panel result-panel ai-interpretation-panel"
@@ -385,18 +419,6 @@ export default function AnalysisResultPage() {
                   </div>
                 ))}
               </div>
-            ) : isDemo ? (
-              <>
-                <p className="body-copy">
-                  The indicators above describe patterns to review. They are
-                  not proof of who sent a message or what a website contains.
-                </p>
-                <div className="safe-quote">
-                  <span>Example wording · fictional</span>
-                  “Your account will be restricted today” — an urgent deadline
-                  can pressure someone to act without checking independently.
-                </div>
-              </>
             ) : (
               <p className="body-copy">
                 No specific matched text was returned. The absence of an
@@ -413,7 +435,7 @@ export default function AnalysisResultPage() {
             )}
           </section>
 
-          {!isDemo && (
+          {!isPersisted && (
             <section
               aria-labelledby="knowledge-evidence-title"
               className="panel result-panel knowledge-evidence-panel"
@@ -526,24 +548,19 @@ export default function AnalysisResultPage() {
         </div>
 
         <aside className="result-side-column">
-          <section className="next-step-card">
-            <div className="next-step-icon"><BadgeAlert size={20} /></div>
-            <p className="eyebrow">YOUR NEXT STEP</p>
-            <h2>What have you already done?</h2>
-            <p>Choose a situation to see guidance that fits your next step.</p>
-            <Link className="button button-white button-full" to={`/response/${id}`}>
-              Open response centre <ArrowRight size={17} />
-            </Link>
-          </section>
+          <CreateIncidentCard
+            analysisId={result.analysisId}
+            language={result.language}
+          />
           <section className="panel result-panel resource-panel">
             <p className="eyebrow">OFFICIAL RESOURCES</p>
             <h2>Verify through trusted channels</h2>
             <p className="panel-subtitle">
-              {isDemo
-                ? 'These are official portal entry points. This preview does not retrieve message-specific citations.'
-                : result.sources?.length
-                  ? 'These sources were returned with the analysis. Verify current guidance through the official site.'
-                  : 'General official resource entry points are shown; this rules-only check did not retrieve message-specific sources.'}
+              {result.sources?.length
+                ? 'These sources were returned with the analysis. Verify current guidance through the official site.'
+                : isPersisted
+                  ? 'No message-specific source is stored with this saved analysis. Verify current guidance through the official sites.'
+                  : 'General official resource entry points are shown; this analysis did not retrieve message-specific sources.'}
             </p>
             {result.sources?.length ? result.sources.map((source) => {
               let safeUrl = null

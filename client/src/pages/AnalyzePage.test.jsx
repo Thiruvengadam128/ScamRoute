@@ -60,6 +60,7 @@ const responseData = {
 }
 
 let requests
+let failTextAnalysis
 
 function jsonResponse(data, status = 200) {
   return {
@@ -85,14 +86,22 @@ function renderUrlWorkflow() {
 
 beforeEach(() => {
   requests = []
+  failTextAnalysis = false
   vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
     const url = new URL(input.toString())
+    if (url.pathname === '/api/analyze/text' && failTextAnalysis) {
+      throw new TypeError('The API is unavailable.')
+    }
     if (url.pathname === '/api/ai/status') {
       return jsonResponse({ enabled: false, available: false, status: 'disabled' })
     }
     if (url.pathname === '/api/analyze/url') {
       requests.push(JSON.parse(options.body))
       return jsonResponse(responseData)
+    }
+    if (url.pathname === '/api/analyze/text') {
+      requests.push(JSON.parse(options.body))
+      return jsonResponse({ ...responseData, analysisType: 'email' })
     }
     throw new Error(`Unexpected API request: ${url.pathname}`)
   }))
@@ -154,5 +163,37 @@ describe('URL analysis workflow', () => {
     await waitFor(() => {
       expect(requests).toHaveLength(0)
     })
+  })
+
+  it('submits email content through the existing text analysis API as email input', async () => {
+    renderUrlWorkflow()
+    fireEvent.click(screen.getByRole('tab', { name: 'Email content' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste email content' }), {
+      target: { value: 'Subject: Account review. Please verify your bank details.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze email' }))
+
+    expect(await screen.findByText('Possible brand-name impersonation')).toBeTruthy()
+    expect(requests).toEqual([{
+      text: 'Subject: Account review. Please verify your bank details.',
+      language: 'en',
+      inputType: 'email',
+      saveConsent: false,
+      aiConsent: false,
+    }])
+  })
+
+  it('shows a useful connection error when the API cannot be reached', async () => {
+    failTextAnalysis = true
+    renderUrlWorkflow()
+    fireEvent.click(screen.getByRole('tab', { name: 'Text message' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste the message' }), {
+      target: { value: 'A fictional message for a connectivity check.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze message' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Could not reach the ScamRoute API at http://localhost:5000.',
+    )
   })
 })

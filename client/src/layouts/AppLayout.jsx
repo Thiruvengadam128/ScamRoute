@@ -1,7 +1,6 @@
 import {
   Activity,
   BookOpenText,
-  ChevronDown,
   CircleHelp,
   ClipboardList,
   LayoutDashboard,
@@ -11,10 +10,13 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Brand from '../components/Brand.jsx'
+import Notice from '../components/Notice.jsx'
 import { useLanguage } from '../hooks/useLanguage.js'
+import { getAccessToken, clearAccessToken } from '../services/authToken.js'
+import { getCurrentUser, logout } from '../services/authService.js'
 
 const navigation = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -35,7 +37,10 @@ const pageTitles = {
 
 export default function AppLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [currentUser, setCurrentUser] = useState(null)
+  const [logoutError, setLogoutError] = useState('')
   const location = useLocation()
+  const navigate = useNavigate()
   const { language, setLanguage } = useLanguage()
   const title =
     pageTitles[location.pathname] ??
@@ -47,6 +52,38 @@ export default function AppLayout() {
 
   function closeMobileNav() {
     setMobileNavOpen(false)
+  }
+
+  useEffect(() => {
+    let active = true
+    if (!getAccessToken()) {
+      return () => {
+        active = false
+      }
+    }
+
+    getCurrentUser()
+      .then(({ user }) => {
+        if (active) setCurrentUser(user)
+      })
+      .catch(() => {
+        clearAccessToken()
+        if (active) setCurrentUser(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function handleLogout() {
+    try {
+      await logout()
+      setCurrentUser(null)
+      navigate('/login', { replace: true })
+    } catch (requestError) {
+      setCurrentUser(null)
+      setLogoutError(`Your local session was cleared, but server logout could not be confirmed: ${requestError.message}`)
+    }
   }
 
   return (
@@ -108,7 +145,7 @@ export default function AppLayout() {
             to="/admin"
           >
             <ShieldCheck aria-hidden="true" size={18} />
-            <span>Admin preview</span>
+            <span>Knowledge administration</span>
           </NavLink>
         </nav>
         <div className="sidebar-spacer" />
@@ -126,14 +163,22 @@ export default function AppLayout() {
             Official reporting options
           </a>
         </div>
-        <Link className="profile-link" to="/settings" onClick={closeMobileNav}>
-          <span className="avatar">S</span>
+        <div className="profile-link">
+          <span className="avatar">{currentUser?.name?.slice(0, 1).toUpperCase() ?? 'G'}</span>
           <span className="profile-meta">
-            <strong>Sample user</strong>
-            <small>Preview account</small>
+            <strong>{currentUser?.name ?? 'Guest'}</strong>
+            <small>{currentUser?.email ?? 'Sign in to save incidents'}</small>
           </span>
-          <ChevronDown aria-hidden="true" size={16} />
-        </Link>
+          {currentUser ? (
+            <button className="text-button" onClick={handleLogout} type="button">
+              Sign out
+            </button>
+          ) : (
+            <Link className="text-button" to="/login" onClick={closeMobileNav}>
+              Sign in
+            </Link>
+          )}
+        </div>
       </aside>
 
       <div className="app-main">
@@ -165,7 +210,7 @@ export default function AppLayout() {
             </label>
             <span className="demo-pill">
               <span className="demo-dot" />
-              Preview mode
+              {currentUser ? 'Signed in' : 'Guest mode'}
             </span>
             <Link aria-label="Open settings" className="avatar avatar-top" to="/settings">
               S
@@ -183,6 +228,7 @@ export default function AppLayout() {
             </p>
             <Link to="/analyze">Analyze a message</Link>
           </div>
+          {logoutError && <Notice kind="error" title="Logout could not be confirmed">{logoutError}</Notice>}
           <Outlet />
         </main>
       </div>

@@ -70,6 +70,9 @@ export async function analyzeUrl(req, res) {
       sources: [],
       evidence: [],
     }
+    console.warn(
+      `ScamRoute knowledge retrieval returned ${knowledgeBase.status}; no source evidence will be used.`,
+    )
   }
 
   const aiInterpretation = await aiService.interpret({

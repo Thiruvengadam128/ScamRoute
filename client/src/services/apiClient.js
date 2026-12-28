@@ -1,12 +1,16 @@
 import { getAccessToken } from './authToken.js'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim()
+const API_BASE_URL =
+  configuredApiBaseUrl ||
+  (import.meta.env.DEV ? 'http://localhost:5000' : '')
+
+const apiNotConfiguredMessage =
+  'The ScamRoute API URL is missing from this production build. Set VITE_API_BASE_URL and rebuild the frontend.'
 
 export async function apiRequest(path, options = {}) {
   if (!API_BASE_URL) {
-    throw new Error(
-      'The ScamRoute API is not connected yet. Your information was not sent or saved.',
-    )
+    throw new Error(apiNotConfiguredMessage)
   }
 
   const headers = new Headers(options.headers)
@@ -27,7 +31,7 @@ export async function apiRequest(path, options = {}) {
     })
   } catch {
     throw new Error(
-      'Could not reach the ScamRoute API. Your information was not saved.',
+      `Could not reach the ScamRoute API at ${API_BASE_URL}. Check the backend URL and server availability.`,
     )
   }
 
@@ -49,11 +53,7 @@ export async function apiRequest(path, options = {}) {
 
 export function apiUpload(path, body, { onUploadProgress, onResponseProgress } = {}) {
   if (!API_BASE_URL) {
-    return Promise.reject(
-      new Error(
-        'The ScamRoute API is not connected yet. Your information was not sent or saved.',
-      ),
-    )
+    return Promise.reject(new Error(apiNotConfiguredMessage))
   }
 
   return new Promise((resolve, reject) => {
@@ -146,7 +146,9 @@ export function apiUpload(path, body, { onUploadProgress, onResponseProgress } =
       }
     })
     xhr.addEventListener('error', () => {
-      fail(new Error('Could not reach the ScamRoute API. Your information was not saved.'))
+      fail(new Error(
+        `Could not reach the ScamRoute API at ${API_BASE_URL}. Check the backend URL and server availability.`,
+      ))
     })
     xhr.addEventListener('timeout', () => {
       fail(new Error('Text extraction timed out. Try a smaller or clearer screenshot.'))

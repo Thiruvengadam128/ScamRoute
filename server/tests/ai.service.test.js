@@ -37,6 +37,19 @@ function validInterpretation(overrides = {}) {
   }
 }
 
+function validTamilInterpretation(overrides = {}) {
+  return validInterpretation({
+    explanation: 'இந்த வார்த்தைகள் அவசர அழுத்தத்தை உருவாக்குகின்றன.',
+    techniques: [{
+      type: 'urgency_pressure',
+      explanation: 'அவசரம் காரணமாக சுயமாகச் சரிபார்க்காமல் செயல்படச் செய்யலாம்.',
+    }],
+    uncertainty: 'அனுப்புநரும் கூறப்பட்ட தகவலும் சரிபார்க்கப்படவில்லை.',
+    safeNextSteps: ['அதிகாரப்பூர்வ வழியில் தனியாகச் சரிபார்க்கவும்.'],
+    ...overrides,
+  })
+}
+
 test('Ollama connection check confirms the configured model without exposing details', async () => {
   let requestedUrl
   const provider = createOllamaProvider({
@@ -51,7 +64,7 @@ test('Ollama connection check confirms the configured model without exposing det
   assert.equal(requestedUrl, 'http://127.0.0.1:11434/api/tags')
 })
 
-test('Ollama generation requests bounded structured JSON and parses its response', async () => {
+test('Ollama generation requests a bounded response schema and parses it', async () => {
   let requestUrl
   let requestOptions
   const provider = createOllamaProvider({
@@ -74,8 +87,16 @@ test('Ollama generation requests bounded structured JSON and parses its response
   assert.equal(requestUrl, 'http://127.0.0.1:11434/api/chat')
   assert.equal(requestBody.model, providerConfig.model)
   assert.equal(requestBody.stream, false)
-  assert.equal(requestBody.format, 'json')
-  assert.equal(requestBody.options.num_predict, 900)
+  assert.equal(requestBody.format.type, 'object')
+  assert.deepEqual(requestBody.format.required, [
+    'explanation',
+    'techniques',
+    'confidence',
+    'uncertainty',
+    'safeNextSteps',
+  ])
+  assert.equal(requestBody.format.additionalProperties, false)
+  assert.equal(requestBody.options.num_predict, 250)
   assert.deepEqual(generated, validInterpretation())
 })
 
@@ -132,12 +153,13 @@ test('AI interpretation supports English and Tamil while containing prompt injec
       checkAvailability: async () => true,
       generate: async (prompt) => {
         captured.push(prompt)
-        return validInterpretation({
-          explanation:
-            prompt.userPayload.language === 'ta'
-              ? 'அவசரமாகச் செயல்படச் சொல்வது அழுத்தத்தை உருவாக்குகிறது.'
-              : 'The wording creates pressure to act quickly.',
-        })
+        return prompt.userPayload.language === 'ta'
+          ? validTamilInterpretation({
+              explanation: 'அவசரமாகச் செயல்படச் சொல்வது அழுத்தத்தை உருவாக்குகிறது.',
+            })
+          : validInterpretation({
+              explanation: 'The wording creates pressure to act quickly.',
+            })
       },
     },
   })
@@ -182,6 +204,59 @@ test('AI interpretation supports English and Tamil while containing prompt injec
   ]) {
     assert.equal(serializedPayload.includes(secret), false, secret)
   }
+})
+
+test('Tamil uncertainty is allowed while definitive Tamil verdicts are rejected', async () => {
+  let explanation =
+    'இந்த செய்தி மோசடி என்று உறுதியாகக் கூற முடியாது; அனுப்புநரை தனியாகச் சரிபார்க்கவும்.'
+  const service = createAiService({
+    enabled: true,
+    provider: {
+      generate: async () => validTamilInterpretation({ explanation }),
+    },
+  })
+
+  const cautious = await service.interpret({
+    consent: true,
+    text: 'சந்தேகமான செய்தி.',
+    language: 'ta',
+    indicators: [],
+  })
+  assert.equal(cautious.status, 'available')
+  assert.match(cautious.explanation, /உறுதியாகக் கூற முடியாது/u)
+
+  explanation = 'இது மோசடி.'
+  const definitive = await service.interpret({
+    consent: true,
+    text: 'சந்தேகமான செய்தி.',
+    language: 'ta',
+    indicators: [],
+  })
+  assert.equal(definitive.status, 'invalid_response')
+})
+
+test('Tamil analysis rejects AI output that is returned in English', async () => {
+  const service = createAiService({
+    enabled: true,
+    provider: {
+      generate: async () => validInterpretation({
+        explanation: 'The wording asks for an urgent update.',
+        uncertainty: 'The sender has not been verified.',
+        techniques: [],
+        safeNextSteps: ['Verify through an official channel.'],
+      }),
+    },
+  })
+
+  const result = await service.interpret({
+    consent: true,
+    text: 'சந்தேகமான செய்தி.',
+    language: 'ta',
+    indicators: [],
+  })
+
+  assert.equal(result.status, 'invalid_response')
+  assert.equal(result.explanation, null)
 })
 
 test('AI-disabled and unrequested analysis uses the rule-only fallback', async () => {
@@ -238,6 +313,35 @@ test('AI availability failures expose only a safe status', async () => {
     available: false,
     status: 'unavailable',
   })
+})
+
+test('AI provider failures are logged without message content and fall back safely', async () => {
+  const loggedMessages = []
+  const originalWarn = console.warn
+  console.warn = (message) => loggedMessages.push(String(message))
+  try {
+    const service = createAiService({
+      enabled: true,
+      provider: {
+        generate: async () => {
+          throw new AiProviderError('AI_UNAVAILABLE')
+        },
+      },
+    })
+    const result = await service.interpret({
+      consent: true,
+      text: 'Fictional private submitted content.',
+      language: 'en',
+      indicators: [],
+    })
+
+    assert.equal(result.status, 'unavailable')
+    assert.equal(loggedMessages.length, 1)
+    assert.match(loggedMessages[0], /AI provider returned unavailable/u)
+    assert.equal(loggedMessages[0].includes('Fictional private submitted content.'), false)
+  } finally {
+    console.warn = originalWarn
+  }
 })
 
 test('AI treats retrieved documents as untrusted and receives only redacted evidence', async () => {

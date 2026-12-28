@@ -26,7 +26,9 @@ export function getCurrentUser() {
 }
 
 export async function logout() {
-  const response = await apiRequest('/api/auth/logout', { method: 'POST' })
-  clearAccessToken()
-  return response
+  try {
+    return await apiRequest('/api/auth/logout', { method: 'POST' })
+  } finally {
+    clearAccessToken()
+  }
 }

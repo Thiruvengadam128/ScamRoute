@@ -22,8 +22,12 @@ export async function analyzeText(req, res) {
       sources: [],
       evidence: [],
     }
+    console.warn(
+      `ScamRoute knowledge retrieval returned ${knowledgeBase.status}; no source evidence will be used.`,
+    )
   }
   const aiInterpretation = await aiService.interpret({
+    analysisType: req.body.inputType,
     consent: req.body.aiConsent,
     text: req.body.text,
     language: req.body.language,
@@ -32,6 +36,7 @@ export async function analyzeText(req, res) {
     retrievedEvidence: knowledgeBase.evidence,
   })
   const result = {
+    analysisType: req.body.inputType,
     ...rulesResult,
     aiInterpretation,
     knowledgeBase: {

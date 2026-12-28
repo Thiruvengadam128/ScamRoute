@@ -11,7 +11,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import PageHeader from '../components/PageHeader.jsx'
 import { useLanguage } from '../hooks/useLanguage.js'
-import { learningTopics } from '../utils/demoData.js'
+import { learningTopics } from '../utils/learningContent.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 
 const topicIcons = {

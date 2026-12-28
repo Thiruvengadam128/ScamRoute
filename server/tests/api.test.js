@@ -460,6 +460,91 @@ test('profile and private routes require a valid bearer token', async () => {
   assert.deepEqual(privateHistory.body.analyses, [])
 })
 
+test('incident endpoints create localized guidance and enforce owner-scoped access', async () => {
+  const { createAccessToken } = await import('../src/services/auth.service.js')
+  const { default: incidentsRoutes } = await import(
+    '../src/routes/incidents.routes.js'
+  )
+  const incidentApp = express()
+  incidentApp.use(express.json({ limit: '16kb' }))
+  incidentApp.use('/api/incidents', incidentsRoutes)
+  incidentApp.use(errorHandler)
+  const owner = await createTestUser('incident.api.owner@example.invalid')
+  const otherAccount = await createTestUser('incident.api.other@example.invalid')
+  const token = createAccessToken(owner)
+  const otherToken = createAccessToken(otherAccount)
+  const analysis = await createSavedAnalysis(owner._id, analysisData())
+  const authorization = { Authorization: `Bearer ${token}` }
+
+  const created = await request(incidentApp)
+    .post('/api/incidents')
+    .set(authorization)
+    .send({
+      analysisId: analysis._id.toString(),
+      exposureState: 'transferred_money',
+      language: 'ta',
+    })
+  assert.equal(created.status, 201)
+  assert.equal(created.body.incident.analysisId, analysis._id.toString())
+  assert.equal(created.body.incident.analysis.category, 'phishing')
+  assert.equal(created.body.incident.status, 'open')
+  assert.equal(created.body.incident.language, 'ta')
+  assert.match(created.body.incident.guidance.title, /பணம்/u)
+  assert.equal(created.body.incident.password, undefined)
+  assert.equal(created.body.incident.userNotesRedacted, undefined)
+
+  const listed = await request(incidentApp)
+    .get('/api/incidents')
+    .set(authorization)
+  assert.equal(listed.status, 200)
+  assert.deepEqual(
+    listed.body.incidents.map(({ id }) => id),
+    [created.body.incident.id],
+  )
+
+  const detail = await request(incidentApp)
+    .get(`/api/incidents/${created.body.incident.id}`)
+    .set(authorization)
+  assert.equal(detail.status, 200)
+  assert.equal(detail.body.incident.guidance.steps.length > 0, true)
+
+  const updated = await request(incidentApp)
+    .patch(`/api/incidents/${created.body.incident.id}`)
+    .set(authorization)
+    .send({ status: 'in_progress' })
+  assert.equal(updated.status, 200)
+  assert.equal(updated.body.incident.status, 'in_progress')
+  assert.ok(updated.body.incident.updatedAt)
+
+  const invalid = await request(incidentApp)
+    .post('/api/incidents')
+    .set(authorization)
+    .send({
+      analysisId: analysis._id.toString(),
+      exposureState: 'shared_password',
+      password: 'fictional-test-value',
+    })
+  assert.equal(invalid.status, 400)
+  assert.equal(JSON.stringify(invalid.body).includes('fictional-test-value'), false)
+
+  const otherAuthorization = {
+    Authorization: `Bearer ${otherToken}`,
+  }
+  const hidden = await request(incidentApp)
+    .get(`/api/incidents/${created.body.incident.id}`)
+    .set(otherAuthorization)
+  const deniedUpdate = await request(incidentApp)
+    .patch(`/api/incidents/${created.body.incident.id}`)
+    .set(otherAuthorization)
+    .send({ status: 'resolved' })
+  assert.equal(hidden.status, 404)
+  assert.equal(deniedUpdate.status, 404)
+  const otherHistory = await request(incidentApp)
+    .get('/api/incidents')
+    .set(otherAuthorization)
+  assert.deepEqual(otherHistory.body.incidents, [])
+})
+
 test('logout revokes issued tokens and curator/admin endpoints enforce roles', async () => {
   const { token } = await registerAndGetToken('logout.auth@example.invalid')
   const authorization = { Authorization: `Bearer ${token}` }
@@ -858,6 +943,18 @@ test('text analysis returns explainable results and does not persist by default'
   assert.equal(await Analysis.countDocuments(), before)
 })
 
+test('email input is identified in the analysis response', async () => {
+  const response = await request(app).post('/api/analyze/text').send({
+    text: 'Subject: Account notice. Review the message through the official app.',
+    language: 'en',
+    inputType: 'email',
+  })
+
+  assert.equal(response.status, 200)
+  assert.equal(response.body.analysisType, 'email')
+  assert.equal(response.body.saved, false)
+})
+
 test('text analysis reports harmless text as inconclusive, not genuine', async () => {
   const response = await request(app).post('/api/analyze/text').send({
     text: 'Your bank statement is available in the official mobile app.',
@@ -971,6 +1068,16 @@ test('CORS allows the configured origin and rejects other browser origins', asyn
   assert.equal(
     allowedResponse.headers['access-control-allow-origin'],
     'http://localhost:5173',
+  )
+
+  const loopbackAliasResponse = await request(app)
+    .options('/api/health')
+    .set('Origin', 'http://127.0.0.1:5173')
+    .set('Access-Control-Request-Method', 'GET')
+  assert.equal(loopbackAliasResponse.status, 204)
+  assert.equal(
+    loopbackAliasResponse.headers['access-control-allow-origin'],
+    'http://127.0.0.1:5173',
   )
 
   const deniedResponse = await request(app)

@@ -10,6 +10,15 @@ import { ApiError } from './utils/ApiError.js'
 import apiRoutes from './routes/api.routes.js'
 
 const app = express()
+const allowedClientOrigins = new Set([config.clientUrl])
+if (config.environment !== 'production') {
+  const configuredOrigin = new URL(config.clientUrl)
+  if (['localhost', '127.0.0.1'].includes(configuredOrigin.hostname)) {
+    configuredOrigin.hostname =
+      configuredOrigin.hostname === 'localhost' ? '127.0.0.1' : 'localhost'
+    allowedClientOrigins.add(configuredOrigin.origin)
+  }
+}
 
 app.disable('x-powered-by')
 app.use(requestId)
@@ -17,7 +26,7 @@ app.use(helmet())
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || origin === config.clientUrl) {
+      if (!origin || allowedClientOrigins.has(origin)) {
         return callback(null, true)
       }
 

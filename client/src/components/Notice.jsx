@@ -1,9 +1,9 @@
 import { CircleAlert, Info } from 'lucide-react'
 
 export default function Notice({ children, kind = 'info', title }) {
-  const Icon = kind === 'warning' ? CircleAlert : Info
+  const Icon = ['warning', 'error'].includes(kind) ? CircleAlert : Info
   return (
-    <div className={`notice notice-${kind}`} role="note">
+    <div className={`notice notice-${kind}`} role={kind === 'error' ? 'alert' : 'note'}>
       <Icon aria-hidden="true" size={18} />
       <div>
         {title && <strong>{title}</strong>}

@@ -1021,7 +1021,6 @@ select:focus-visible {
 
 .assessment-label {
   display: inline-flex;
-  margin: 0 0 0 7px;
   border-radius: 999px;
   padding: 4px 8px;
   background: #eef2f6;
@@ -1670,6 +1669,13 @@ select:focus-visible {
 
 .result-summary-copy {
   flex: 1;
+}
+
+.result-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
 }
 
 .result-summary-copy h2 {

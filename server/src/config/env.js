@@ -53,7 +53,7 @@ const environmentSchema = z.object({
     .max(100)
     .regex(/^[a-zA-Z0-9._:-]+$/)
     .default('qwen2.5:3b'),
-  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(120000),
   RAG_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
@@ -64,7 +64,7 @@ const environmentSchema = z.object({
     .min(1)
     .max(100)
     .regex(/^[a-zA-Z0-9._:-]+$/)
-    .default('nomic-embed-text'),
+    .default('nomic-embed-text:latest'),
   RAG_EMBEDDING_TIMEOUT_MS: z.coerce
     .number()
     .int()

@@ -20,8 +20,8 @@
 | POST | `/api/auth/login` | Start an authenticated session |
 | POST | `/api/auth/logout` | End the current session |
 | GET | `/api/auth/me` | Read the current user profile |
-| PATCH | `/api/users/me` | Update allowed profile preferences, such as language |
-| DELETE | `/api/users/me` | Request account deletion and deletion of linked private records |
+| PATCH | `/api/users/me` | Planned; currently unavailable |
+| DELETE | `/api/users/me` | Planned; currently unavailable |
 
 Registration and login return a one-hour HS256 bearer token and a public user
 profile. Send it in the `Authorization: Bearer <token>` header. Logout
@@ -54,8 +54,8 @@ Request body:
 
 `language`, `inputType`, and `saveConsent` are optional; defaults are `en`,
 `text`, and `false`; `aiConsent` also defaults to `false`. Only `text` and
-`email` input types are accepted in the API. The current frontend enables
-text and screenshot input. Text analysis is limited to 30 requests per 15 minutes, in
+`email` input types are accepted in the API. The frontend enables text,
+screenshot, and email input. Text analysis is limited to 30 requests per 15 minutes, in
 addition to the API-wide rate limit.
 
 The response includes `riskScore` (0–100 heuristic points, not a probability),
@@ -217,19 +217,33 @@ the existing `sourceIds` field.
 | GET | `/api/analyses` | List only the authenticated user’s saved analyses |
 | GET | `/api/analyses/:id` | Read one owner-approved saved analysis |
 | DELETE | `/api/analyses/:id` | Planned; currently unavailable |
-| POST | `/api/incidents` | Create an opt-in incident response record |
-| PATCH | `/api/incidents/:id` | Update an owned incident |
+| POST | `/api/incidents` | Create an incident from an owned saved analysis |
+| GET | `/api/incidents` | List incidents owned by the authenticated user |
+| GET | `/api/incidents/:id` | Read one owned incident and its linked analysis |
+| PATCH | `/api/incidents/:id` | Update status on an owned incident |
 
-Saving is off by default. `POST /api/incidents` must validate the chosen exposure state against the documented enum.
-Account deletion must remove or irreversibly anonymize linked private records according to the documented retention policy.
+`POST /api/incidents` accepts only `analysisId`, `exposureState`, and optional
+`language` (`en` or `ta`). Supported exposure values are `received_only`,
+`clicked_link`, `entered_details`, `shared_otp_pin`, `transferred_money`,
+`installed_app`, and `unsure`. The referenced analysis must belong to the
+authenticated user. No free-form notes or actual passwords, OTPs, PINs, or
+banking credentials are accepted or stored. Response checklists are generated
+from the selected situation. Incident writes are limited to 20 requests per
+15 minutes per client.
+
+`PATCH /api/incidents/:id` accepts only a `status` value: `open`,
+`in_progress`, or `resolved`. Reads and updates are owner-scoped; another
+user's incident is returned as not found. Account and saved-analysis deletion
+remain unavailable and must be implemented before production use that requires
+user-controlled erasure.
 
 ## Public content
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | `/api/resources` | List enabled official resources |
-| GET | `/api/learn` | List public English/Tamil learning content |
-| POST | `/api/feedback` | Submit redacted feedback |
+| GET | `/api/resources` | Planned; currently unavailable |
+| GET | `/api/learn` | Planned; currently unavailable (the frontend guide is static) |
+| POST | `/api/feedback` | Planned; currently unavailable |
 | GET | `/api/health` | Return safe service health |
 
 The health endpoint must omit secrets, infrastructure addresses and provider credentials.
@@ -242,7 +256,7 @@ The health endpoint must omit secrets, infrastructure addresses and provider cre
 | POST | `/api/admin/knowledge` | Curator-only PDF/TXT/HTML import |
 | PATCH | `/api/admin/knowledge/:id/verification` | Mark reviewed source verified/unverified/rejected |
 | POST | `/api/admin/knowledge/:id/reindex` | Rebuild chunk embeddings with the configured model |
-| GET | `/api/admin/overview` | Admin-only aggregate metrics |
+| GET | `/api/admin/overview` | Planned; currently unavailable |
 
 All knowledge routes require `knowledge_curator` or `platform_admin`.
 Import uses `multipart/form-data` with one `document` file and fields `title`,

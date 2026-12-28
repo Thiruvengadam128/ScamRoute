@@ -1,133 +1,143 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  Banknote,
-  CheckCircle2,
-  CircleHelp,
-  KeyRound,
-  Link2,
-  MessageCircle,
-  Smartphone,
-  UserRound,
-} from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, ExternalLink, ShieldAlert } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import Notice from '../components/Notice.jsx'
 import PageHeader from '../components/PageHeader.jsx'
-import { responseGuidance } from '../utils/demoData.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
+import { getAccessToken } from '../services/authToken.js'
+import { getIncident, updateIncidentStatus } from '../services/incidentService.js'
+import { formatDate } from '../utils/formatDate.js'
 
-const choices = [
-  { id: 'received', label: 'I only received it', icon: MessageCircle },
-  { id: 'clicked', label: 'I opened a link', icon: Link2 },
-  { id: 'details', label: 'I entered personal details', icon: UserRound },
-  { id: 'otp', label: 'I shared an OTP or PIN', icon: KeyRound },
-  { id: 'paid', label: 'I transferred money', icon: Banknote },
-  { id: 'installed', label: 'I installed an unknown app', icon: Smartphone },
-]
+const exposureLabels = {
+  en: {
+    received_only: 'Received suspicious message',
+    clicked_link: 'Clicked or opened a link',
+    entered_details: 'Entered personal details',
+    shared_otp_pin: 'Shared an OTP or PIN',
+    transferred_money: 'Transferred money',
+    installed_app: 'Installed an unfamiliar app',
+    unsure: 'Not sure what happened',
+  },
+  ta: {
+    received_only: 'சந்தேகமான செய்தி கிடைத்தது',
+    clicked_link: 'இணைப்பைத் திறந்தது',
+    entered_details: 'தனிப்பட்ட விவரங்களை உள்ளிட்டது',
+    shared_otp_pin: 'OTP அல்லது PIN பகிர்ந்தது',
+    transferred_money: 'பணம் அனுப்பியது',
+    installed_app: 'அறியாத செயலியை நிறுவியது',
+    unsure: 'என்ன நடந்தது எனத் தெரியவில்லை',
+  },
+}
+
+const statusLabels = {
+  en: { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' },
+  ta: { open: 'திறந்தது', in_progress: 'நடைபெறுகிறது', resolved: 'முடிந்தது' },
+}
 
 export default function ResponsePage() {
   const { id } = useParams()
   const location = useLocation()
-  const [selected, setSelected] = useState(location.state?.exposure ?? '')
-  const [showGuidance, setShowGuidance] = useState(false)
-  const guidance = selected ? responseGuidance[selected] : null
-  usePageTitle('Response centre')
+  const [incident, setIncident] = useState(location.state?.incident ?? null)
+  const [loading, setLoading] = useState(Boolean(getAccessToken() && !location.state?.incident))
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  const requiresSignIn = !getAccessToken()
+  usePageTitle('Incident response')
 
-  function chooseSituation(value) {
-    setSelected(value)
-    setShowGuidance(true)
+  useEffect(() => {
+    if (!getAccessToken()) {
+      return
+    }
+
+    getIncident(id)
+      .then(({ incident: savedIncident }) => setIncident(savedIncident))
+      .catch((requestError) => setError(requestError.message))
+      .finally(() => setLoading(false))
+  }, [id])
+
+  async function handleStatusChange(event) {
+    const status = event.target.value
+    setPending(true)
+    setError('')
+    try {
+      const { incident: updatedIncident } = await updateIncidentStatus(id, status)
+      setIncident(updatedIncident)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setPending(false)
+    }
   }
+
+  const language = incident?.language === 'ta' ? 'ta' : 'en'
 
   return (
     <>
-      <Link className="back-link" to={`/analysis/${id}`}><ArrowLeft size={16} /> Back to result</Link>
+      <Link className="back-link" to="/history"><ArrowLeft size={16} /> Back to incident history</Link>
       <PageHeader
-        description="There is no blame in asking for help. Choose the closest option to see practical guidance."
-        eyebrow="CALM, PRACTICAL NEXT STEPS"
-        title="What happened so far?"
+        description="Practical next steps for the situation you recorded."
+        eyebrow="CALM, PRIVATE SUPPORT"
+        title="Incident response"
       />
-      <Notice>
-        Do not share passwords, OTPs or PINs here. ScamRoute does not contact a
-        bank, submit a report or perform actions on your behalf.
-      </Notice>
-
-      <div className="response-layout">
-        <section aria-label="Choose what happened" className="response-choice-list">
-          {choices.map(({ id: choiceId, label, icon: Icon }) => (
-            <button
-              aria-pressed={selected === choiceId}
-              className={`response-choice ${selected === choiceId ? 'response-choice-selected' : ''}`}
-              key={choiceId}
-              onClick={() => chooseSituation(choiceId)}
-              type="button"
-            >
-              <span className="response-choice-icon"><Icon size={19} /></span>
-              <span>{label}</span>
-              <ArrowRight aria-hidden="true" className="response-choice-arrow" size={16} />
-            </button>
-          ))}
-          <button
-            aria-pressed={selected === 'unsure'}
-            className={`response-choice ${selected === 'unsure' ? 'response-choice-selected' : ''}`}
-            onClick={() => {
-              setSelected('unsure')
-              setShowGuidance(true)
-            }}
-            type="button"
-          >
-            <span className="response-choice-icon"><CircleHelp size={19} /></span>
-            <span>I’m not sure</span>
-            <ArrowRight aria-hidden="true" className="response-choice-arrow" size={16} />
-          </button>
-        </section>
-
-        <section aria-live="polite" className="panel response-guidance">
-          {guidance && showGuidance ? (
-            <>
-              <div className="guidance-heading">
-                <span className="guidance-icon"><CheckCircle2 size={21} /></span>
-                <div>
-                  <p className="eyebrow">SUGGESTED GUIDANCE</p>
-                  <h2>{guidance.title}</h2>
-                </div>
+      {requiresSignIn && (
+        <Notice kind="warning" title="Sign in to view this incident">
+          Incident details are private to your account. <Link to="/login">Sign in</Link> to continue.
+        </Notice>
+      )}
+      {error && <Notice kind="error" title="Could not load or update this incident">{error}</Notice>}
+      {loading && <p aria-live="polite" role="status">Loading incident…</p>}
+      {!loading && !requiresSignIn && incident && (
+        <>
+          <Notice>
+            Do not enter or share passwords, OTPs, PINs, or complete banking credentials.
+            ScamRoute records only the situation category and safe response steps.
+          </Notice>
+          <section className="panel result-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">INCIDENT STATUS</p>
+                <h2>{exposureLabels[language][incident.exposureState] ?? incident.exposureState}</h2>
               </div>
-              <p className="guidance-intro">{guidance.intro}</p>
-              {selected === 'unsure' ? (
-                <ul className="step-list">
-                  <li>Pause and do not share more details or approve a payment.</li>
-                  <li>Verify through the organisation’s official app or a trusted contact method.</li>
-                  <li>If money or account access may be involved, contact your bank or provider promptly.</li>
-                </ul>
-              ) : (
-                <ol className="step-list">
-                  {guidance.steps.map((step) => <li key={step}>{step}</li>)}
-                </ol>
-              )}
-              {selected === 'paid' && (
-                <div className="urgent-resource">
-                  <strong>For suspected financial cyber fraud in India</strong>
-                  <p>Contact your bank immediately, call 1930, and use the official reporting portal.</p>
-                  <a href="https://www.cybercrime.gov.in/" rel="noreferrer" target="_blank">
-                    National Cyber Crime Reporting Portal <ArrowRight size={15} />
-                  </a>
-                </div>
-              )}
-              <p className="guidance-footnote">
-                Guidance is general information, not a guarantee that any step
-                fully secures an account or device.
-              </p>
-            </>
-          ) : (
-            <div className="guidance-empty">
-              <span className="guidance-icon"><CircleHelp size={21} /></span>
-              <h2>Your next step can be simple.</h2>
-              <p>Select an option to see guidance relevant to what happened.</p>
-              <span className="small-muted">You can change your selection at any time.</span>
+              <ShieldAlert aria-hidden="true" size={22} />
             </div>
-          )}
-        </section>
-      </div>
+            <p className="small-muted">Created {formatDate(incident.createdAt)} · Updated {formatDate(incident.updatedAt)}</p>
+            {incident.analysis && (
+              <p>
+                Linked analysis: <Link className="inline-link" to={`/analysis/${incident.analysisId}`}>
+                  {incident.analysis.category} · {incident.analysis.riskLevel}
+                </Link>
+              </p>
+            )}
+            <label className="field-label" htmlFor="incident-status">Update status</label>
+            <select
+              className="select-input"
+              disabled={pending}
+              id="incident-status"
+              onChange={handleStatusChange}
+              value={incident.status}
+            >
+              {Object.entries(statusLabels[language]).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </section>
+          <section aria-labelledby="response-guidance-title" className="panel response-guidance">
+            <p className="eyebrow">SAFE RESPONSE STEPS</p>
+            <h2 id="response-guidance-title">{incident.guidance.title}</h2>
+            <ol className="step-list">
+              {incident.guidance.steps.map((step) => <li key={step}>{step}</li>)}
+            </ol>
+            {incident.exposureState === 'transferred_money' && (
+              <a href="https://www.cybercrime.gov.in/" rel="noreferrer" target="_blank">
+                National Cyber Crime Reporting Portal <ExternalLink size={14} />
+              </a>
+            )}
+            <p className="guidance-footnote">
+              This general guidance cannot guarantee account or device security. Contact your bank or service provider through an official channel.
+            </p>
+          </section>
+        </>
+      )}
     </>
   )
 }

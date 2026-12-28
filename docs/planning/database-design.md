@@ -58,13 +58,18 @@ Fields:
 - `ownerId`
 - `analysisId`
 - `exposureState`
-- `userNotesRedacted`
+- `userNotesRedacted` (legacy validated model field; not accepted by incident API)
+- `language`: `en` or `ta`
 - `responseChecklist`
 - `status`
 - `createdAt`
 - `updatedAt`
 
-Notes must be redacted and owner-scoped.
+Incidents are owner-scoped and reference an analysis owned by the same user.
+The API accepts no free-form incident notes or credential values; it stores
+only the selected exposure category and server-generated response steps. The
+legacy notes field rejects detected sensitive credentials and cannot be set
+through the current API.
 
 ### knowledgeDocuments
 

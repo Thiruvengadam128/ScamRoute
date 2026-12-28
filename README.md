@@ -13,6 +13,8 @@ steps. It does not provide guaranteed scam verdicts.
 - Versioned, explainable English/Tamil scam rules with redacted evidence
 - Explainable text analysis and local Tesseract English/Tamil screenshot OCR
 - Opt-in redacted saving and owner-scoped saved reads
+- Owner-scoped incidents with localized guidance, private history, and status
+  updates
 - Optional, opt-in local Ollama explanations with validated structured output
 - Curator-only official-document ingestion, local Ollama embeddings, and
   evidence-grounded knowledge retrieval
@@ -37,9 +39,9 @@ steps. It does not provide guaranteed scam verdicts.
 | `AI_ENABLED` | No | Set to `true` to enable optional Ollama inference; defaults to `false` |
 | `OLLAMA_BASE_URL` | No | Ollama loopback address; defaults to `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | No | Ollama model tag; defaults to `qwen2.5:3b` |
-| `AI_TIMEOUT_MS` | No | Inference timeout in milliseconds; defaults to `30000` |
+| `AI_TIMEOUT_MS` | No | Inference timeout in milliseconds; defaults to `120000` |
 | `RAG_ENABLED` | No | Enables optional local knowledge retrieval; defaults to `false` |
-| `OLLAMA_EMBEDDING_MODEL` | No | Local Ollama embedding model; defaults to `nomic-embed-text` |
+| `OLLAMA_EMBEDDING_MODEL` | No | Local Ollama embedding model; defaults to `nomic-embed-text:latest` |
 | `RAG_EMBEDDING_TIMEOUT_MS` | No | Embedding timeout in milliseconds; defaults to `120000` |
 | `RAG_CHUNK_SIZE` | No | Whitespace-token chunk size; defaults to `650` |
 | `RAG_CHUNK_OVERLAP` | No | Overlap between document chunks; defaults to `80` |
@@ -90,9 +92,11 @@ In a separate terminal:
 ```powershell
 Set-Location client
 npm install
+Copy-Item .env.example .env
 ```
 
-Create `client/.env` with:
+The example configures the local backend URL. For a hosted frontend, set
+`VITE_API_BASE_URL` to the public HTTPS API origin before building:
 
 ```dotenv
 VITE_API_BASE_URL=http://localhost:5000
@@ -131,9 +135,9 @@ No matched rules yields an inconclusive result; matched rules below 60 are
 suspicious; 60 or above is high-risk. The 0–100 value is summed rule points,
 capped at 100, not a calibrated probability.
 
-The text, screenshot, and URL tabs are enabled. Email analysis is not
-available. Optional RAG uses only curator-imported, verified documents; user
-URLs are never fetched during analysis.
+The text, screenshot, email, and URL tabs are enabled. Optional RAG uses only
+curator-imported, verified documents; user URLs are never fetched during
+analysis.
 
 ## Screenshot OCR
 
@@ -268,10 +272,11 @@ never resolves DNS or opens, downloads, follows redirects from, or previews
 the submitted site. Local/private/reserved destinations are rejected.
 
 AI and curated RAG reuse the existing server-side Ollama services and require
-the per-analysis AI consent. They receive only the host and selected URL
-indicators/terms, not query values, fragments, credentials, page content, or
-private incident history. Verified knowledge citations are returned separately
-from the AI explanation and URL rules.
+the per-analysis AI consent. They receive only generic URL structure,
+recognized terms, safe query-key names, and rule indicators, not raw host or
+URL values, query values, fragments, credentials, page content, or private
+incident history. Verified knowledge citations are returned separately from
+the AI explanation and URL rules.
 
 Google Safe Browsing and VirusTotal adapters are optional. Keep
 `URL_REPUTATION_ENABLED=false` for local-only use. If configured, place API
@@ -326,6 +331,51 @@ rule-based score or indicators.
 
 For a saved analysis, `GET /api/analyses` lists only the current user's saved
 records and `GET /api/analyses/:id` returns a record only to its owner.
+
+## Incident management
+
+Incidents can be created only from a saved analysis owned by the signed-in
+user. The API records a selected situation category, localized safe-response
+checklist, status, timestamps, and a link to the analysis; it does not accept
+free-form incident notes or credential values.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/incidents` | Create from `analysisId`, `exposureState`, and optional `language` (`en`/`ta`) |
+| GET | `/api/incidents` | List the signed-in user's incidents and linked analysis summaries |
+| GET | `/api/incidents/:id` | Read one owned incident |
+| PATCH | `/api/incidents/:id` | Set status to `open`, `in_progress`, or `resolved` |
+
+Supported `exposureState` values: `received_only`, `clicked_link`,
+`entered_details`, `shared_otp_pin`, `transferred_money`, `installed_app`, and
+`unsure`. The category `shared_otp_pin` records only that an exposure was
+reported; never submit the actual code or PIN. Creating or updating incidents
+is limited to 20 write requests per 15 minutes per client.
+
+Manual incident flow: sign in, submit a message or URL with **Save a redacted
+preview and analysis** selected, then use **Record what happened** on the
+result. The resulting page shows the checklist and lets you update its status;
+the record appears in **Incident history**. Refreshing logs you out locally,
+so sign in again before opening owner-only records.
+
+## Deployment notes
+
+- Use Node.js 22+, MongoDB with authentication enabled, and a private network
+  connection. Set `MONGODB_URI`, a unique 32+ character `JWT_SECRET`,
+  `CLIENT_URL`, and `NODE_ENV=production` in the API host's secret manager.
+- Build the frontend with its production `VITE_API_BASE_URL`; configure
+  `CLIENT_URL` to the exact HTTPS frontend origin and terminate TLS at the
+  hosting platform or reverse proxy.
+- Ollama is optional. When enabled, install the chosen chat and embedding
+  models on a private host reachable only by the API; do not expose Ollama
+  publicly. Keep AI and reputation provider keys on the server.
+- Configure MongoDB backups, access controls, monitoring, and retention for
+  user-approved saved records before accepting real users. The app does not
+  currently provide account deletion or saved-analysis deletion.
+- GitHub Actions runs backend tests (including OCR with downloaded language
+  data), frontend tests, lint, and production build. Docker is not included;
+  deploy the API and static frontend separately using the host's supported
+  Node.js and static-site runtimes.
 
 Example rule cases include:
 

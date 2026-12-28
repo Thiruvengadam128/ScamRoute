@@ -1,21 +1,20 @@
 import { ArrowLeft, ArrowRight, UserRoundPlus } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Brand from '../components/Brand.jsx'
 import Notice from '../components/Notice.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { register } from '../services/authService.js'
 
 export default function RegisterPage() {
+  const navigate = useNavigate()
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
   const [pending, setPending] = useState(false)
   usePageTitle('Create an account')
 
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
-    setSuccess('')
     const form = new FormData(event.currentTarget)
     const password = form.get('password')
     if (password !== form.get('confirmPassword')) {
@@ -30,7 +29,7 @@ export default function RegisterPage() {
         email: form.get('email'),
         password,
       })
-      setSuccess('Your account was created and you are now signed in.')
+      navigate('/dashboard', { replace: true })
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -51,7 +50,7 @@ export default function RegisterPage() {
         <p className="eyebrow">GET STARTED</p>
         <h1 id="register-title">Create your account</h1>
         <p className="auth-description">
-          Create an account to access ScamRoute features as they become available.
+          Create an account to save analyses and manage incident reports.
         </p>
         <form className="form-stack" onSubmit={handleSubmit}>
           <label className="field-label" htmlFor="register-name">Name</label>
@@ -97,7 +96,6 @@ export default function RegisterPage() {
             type="password"
           />
           {error && <p className="form-error" role="alert">{error}</p>}
-          {success && <p className="form-success" role="status">{success}</p>}
           <button className="button button-primary button-full" disabled={pending} type="submit">
             {pending ? 'Submitting…' : 'Create account'} <ArrowRight size={17} />
           </button>

@@ -1,6 +1,53 @@
 import { AiProviderError } from '../ai.errors.js'
 
 const MAX_RESPONSE_BYTES = 32 * 1024
+const AI_RESPONSE_FORMAT = Object.freeze({
+  type: 'object',
+  properties: {
+    explanation: { type: 'string', maxLength: 1200 },
+    techniques: {
+      type: 'array',
+      maxItems: 6,
+      items: {
+        type: 'object',
+        properties: {
+          type: {
+            type: 'string',
+            enum: [
+              'urgency_pressure',
+              'authority_impersonation',
+              'credential_harvesting',
+              'payment_pressure',
+              'prize_bait',
+              'job_offer',
+              'remote_access',
+              'link_pressure',
+              'other',
+            ],
+          },
+          explanation: { type: 'string', maxLength: 400 },
+        },
+        required: ['type', 'explanation'],
+        additionalProperties: false,
+      },
+    },
+    confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
+    uncertainty: { type: 'string', maxLength: 500 },
+    safeNextSteps: {
+      type: 'array',
+      maxItems: 5,
+      items: { type: 'string', maxLength: 300 },
+    },
+  },
+  required: [
+    'explanation',
+    'techniques',
+    'confidence',
+    'uncertainty',
+    'safeNextSteps',
+  ],
+  additionalProperties: false,
+})
 
 export function createOllamaProvider({
   baseUrl,
@@ -71,12 +118,12 @@ export function createOllamaProvider({
         body: JSON.stringify({
           model,
           stream: false,
-          format: 'json',
+          format: AI_RESPONSE_FORMAT,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: JSON.stringify(userPayload) },
           ],
-          options: { temperature: 0.1, num_predict: 900 },
+          options: { temperature: 0.1, num_predict: 250 },
         }),
       })
 

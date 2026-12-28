@@ -136,8 +136,8 @@ component tests use Vitest, jsdom, and Testing Library.
 
 ## Verification results
 
-- Backend `npm test`: **82 passed, 0 failed**.
-- Frontend `npm test`: **3 passed, 0 failed**.
+- Complete backend suite: **83 passed, 0 failed**.
+- Frontend tests: **5 passed, 0 failed**.
 - Frontend `npm run lint`: passed.
 - Frontend `npm run build`: passed.
 - Backend `npm audit --omit=dev`: **0 vulnerabilities**.

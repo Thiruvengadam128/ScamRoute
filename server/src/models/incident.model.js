@@ -35,6 +35,12 @@ const incidentSchema = new Schema(
       type: [{ type: String, trim: true, maxlength: 300 }],
       default: [],
     },
+    language: {
+      type: String,
+      enum: ['en', 'ta'],
+      default: 'en',
+      required: true,
+    },
     status: {
       type: String,
       enum: ['open', 'in_progress', 'resolved'],
@@ -49,6 +55,7 @@ const incidentSchema = new Schema(
 )
 
 incidentSchema.index({ ownerId: 1, status: 1 })
+incidentSchema.index({ ownerId: 1, createdAt: -1 })
 incidentSchema.pre('validate', function validateRedactedNotes() {
   if (containsSensitiveCredentials(this.userNotesRedacted)) {
     this.invalidate(

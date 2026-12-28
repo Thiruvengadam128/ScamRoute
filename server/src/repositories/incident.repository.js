@@ -26,10 +26,30 @@ export async function createIncidentForOwner(ownerId, incidentData) {
 
 export function findIncidentForOwner(incidentId, ownerId) {
   requireOwnerId(ownerId)
-  return Incident.findOne({ _id: incidentId, ownerId })
+  return Incident.findOne({ _id: incidentId, ownerId }).populate({
+    path: 'analysisId',
+    select: 'inputType category riskLevel riskScore assessment createdAt',
+  })
 }
 
 export function findIncidentsForOwner(ownerId) {
   requireOwnerId(ownerId)
-  return Incident.find({ ownerId }).sort({ createdAt: -1 })
+  return Incident.find({ ownerId })
+    .sort({ createdAt: -1 })
+    .populate({
+      path: 'analysisId',
+      select: 'inputType category riskLevel riskScore assessment createdAt',
+    })
+}
+
+export function updateIncidentStatusForOwner(incidentId, ownerId, status) {
+  requireOwnerId(ownerId)
+  return Incident.findOneAndUpdate(
+    { _id: incidentId, ownerId },
+    { $set: { status } },
+    { returnDocument: 'after', runValidators: true },
+  ).populate({
+    path: 'analysisId',
+    select: 'inputType category riskLevel riskScore assessment createdAt',
+  })
 }

@@ -65,7 +65,13 @@ export default function AnalyzePage() {
   const fileInputRef = useRef(null)
   const navigate = useNavigate()
   const { language, setLanguage } = useLanguage()
-  usePageTitle(inputType === 'url' ? 'Analyze a URL' : 'Analyze a message')
+  usePageTitle(
+    inputType === 'url'
+      ? 'Analyze a URL'
+      : inputType === 'email'
+        ? 'Analyze email'
+        : 'Analyze a message',
+  )
 
   useEffect(() => {
     let active = true
@@ -255,11 +261,11 @@ export default function AnalyzePage() {
         : await analyzeText(
           (inputType === 'screenshot' ? extractedText : text).trim(),
           language,
-          'text',
+          inputType === 'email' ? 'email' : 'text',
           saveConsent,
           aiConsent,
         )
-      navigate('/analysis/latest', { state: { result, isDemo: false } })
+      navigate('/analysis/latest', { state: { result } })
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -287,12 +293,10 @@ export default function AnalyzePage() {
               <button
                 aria-selected={inputType === id}
                 className={`analysis-tab ${inputType === id ? 'analysis-tab-active' : ''}`}
-                disabled={id === 'email'}
                 id={`tab-${id}`}
                 key={id}
                 onClick={() => chooseInputType(id)}
                 role="tab"
-                title={id === 'email' ? 'Email analysis is not available yet.' : undefined}
                 type="button"
               >
                 <Icon aria-hidden="true" size={17} />
@@ -301,8 +305,8 @@ export default function AnalyzePage() {
             ))}
           </div>
           <p className="analysis-phase-note">
-            Text, screenshot, and URL analysis are available. Email analysis is
-            not available yet.
+            Text messages, screenshots, email content, and URLs are analyzed
+            through the connected ScamRoute API.
           </p>
 
           <form
@@ -656,7 +660,9 @@ export default function AnalyzePage() {
               <p>
                 Saving requires sign-in. {inputType === 'url'
                   ? 'The URL is saved with credentials, query, fragment, and secret-like path values removed.'
-                  : 'The original message is never stored.'}
+                  : inputType === 'email'
+                    ? 'The original email is never stored.'
+                    : 'The original message is never stored.'}
                 <Link to="/login"> Sign in</Link>
               </p>
             </div>
@@ -684,7 +690,9 @@ export default function AnalyzePage() {
                   ? 'Analyze reviewed text'
                   : inputType === 'url'
                     ? 'Analyze URL'
-                    : 'Analyze message'}
+                    : inputType === 'email'
+                      ? 'Analyze email'
+                      : 'Analyze message'}
               {!pending && <ArrowRight className="button-trailing" size={17} />}
             </button>
             <p className="submit-footnote">

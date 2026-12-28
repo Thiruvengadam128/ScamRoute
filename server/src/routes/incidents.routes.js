@@ -1,13 +1,36 @@
 import { Router } from 'express'
-import { notImplemented } from '../controllers/notImplemented.controller.js'
+import {
+  createIncident,
+  getIncident,
+  listIncidents,
+  updateIncident,
+} from '../controllers/incidents.controller.js'
 import { authenticate } from '../middleware/authenticate.js'
-import { validateParams } from '../middleware/validate.js'
+import { incidentWriteRateLimit } from '../middleware/rateLimit.js'
+import { validateBody, validateParams } from '../middleware/validate.js'
+import {
+  createIncidentSchema,
+  incidentStatusSchema,
+} from '../validators/incident.validators.js'
 import { idParamsSchema } from '../validators/id.validators.js'
 
 const router = Router()
 
 router.use(authenticate)
-router.post('/', notImplemented('Incident records'))
-router.patch('/:id', validateParams(idParamsSchema), notImplemented('Incident updates'))
+router.get('/', listIncidents)
+router.post(
+  '/',
+  incidentWriteRateLimit,
+  validateBody(createIncidentSchema),
+  createIncident,
+)
+router.get('/:id', validateParams(idParamsSchema), getIncident)
+router.patch(
+  '/:id',
+  incidentWriteRateLimit,
+  validateParams(idParamsSchema),
+  validateBody(incidentStatusSchema),
+  updateIncident,
+)
 
 export default router

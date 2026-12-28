@@ -46,3 +46,11 @@ export function analyzeUrl(
     }),
   })
 }
+
+export function getSavedAnalysis(id) {
+  return apiRequest(`/api/analyses/${encodeURIComponent(id)}`)
+}
+
+export function listSavedAnalyses() {
+  return apiRequest('/api/analyses')
+}
