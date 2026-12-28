@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+/server/tessdata/*.traineddata
+/server/tessdata/.*.part
+*.log
+npm-debug.log*
